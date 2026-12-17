@@ -13,7 +13,7 @@ Sent once, right after connecting:
 
 - `name` – shown in the server's client table and log.
 - `token` – the UUID from the server window as 16 raw bytes, in the order of its text form
-  (`f968c9a0-9908-47ab-...` → `F9 68 C9 A0 99 08 47 AB ...`).
+  (`00112233-4455-6677-...` → `00 11 22 33 44 55 66 77 ...`).
 
 The server answers with **one byte**:
 
@@ -88,7 +88,7 @@ Only the handshake answer (`01` / `00`) and pongs (`40 05`). Nothing else.
 ## 6. Example session (hex)
 
 ```
-client: 05 62 6F 74 2D 31  F9 68 C9 A0 99 08 47 AB 9A AC 65 00 97 C2 3A 75   hello "bot-1" + token
+client: 05 62 6F 74 2D 31  00 11 22 33 44 55 66 77 88 99 AA BB CC DD EE FF   hello "bot-1" + token
 server: 01                                                                   accepted
 client: 81 41                tap A 10 ms
 client: 01 A0  00 A0         press + release LSHIFT

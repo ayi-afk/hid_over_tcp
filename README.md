@@ -1,156 +1,134 @@
-# Wirtualna klawiatura i mysz po TCP (HID przez Interception)
+# HID over TCP – virtual keyboard and mouse (via Interception)
 
-Program w V na Windows: przyjmuje połączenia TCP i zamienia odebrany strumień komend na
-wciśnięcia klawiszy, przyciski, ruch i kółko myszy. Wejście trafia do systemu **wyłącznie przez
-sterownik Interception**, czyli jako zdarzenia sprzętowe urządzenia HID. Program nie używa SendInput.
+A Windows program written in V. It accepts TCP connections and turns the received command
+stream into key presses, mouse buttons, mouse moves and wheel. Input reaches the system
+**only through the Interception driver**, i.e. as hardware events of a HID device.
+SendInput is not used.
 
-## Szybki start
+- Every command runs **as soon as it arrives**. Taps never wait for each other, so several keys
+  can be down at once, like on a real keyboard.
+- Many clients at once, each identified by a name. Token (UUID) authentication.
+  Localhost-only or any-host mode.
+- Ready-made clients for **Python, JavaScript (Node) and V** in [`lib/`](lib), with
+  examples in [`examples/`](examples).
+- Wire protocol: **[PROTOCOL.md](PROTOCOL.md)**.
 
-1. `.\build.ps1` buduje `bin\vinput_server.exe` i `bin\vinput_client.exe` (potrzebny kompilator V).
-2. Uruchom `bin\vinput_server.exe` i kliknij **Zainstaluj sterownik**. Pojawi się okno UAC.
-   Potem **zrestartuj komputer**.
-   Zamiast przycisku możesz użyć `install_intercept.bat` / `uninstall_intercept.bat`.
-3. Po restarcie pasek sterownika w oknie jest zielony: `HID przez Interception: klawiatura N, mysz M`.
-4. Skopiuj token (przycisk **Kopiuj**) i połącz klienta, np.:
+## Quick start
+
+1. `.\build.ps1` builds `bin\vinput_server.exe` and `bin\vinput_client.exe` (needs the V compiler).
+2. Run `bin\vinput_server.exe` and click **Install driver**. A UAC prompt appears.
+   Then **restart the computer**. Instead of the button you can use
+   `install_intercept.bat` / `uninstall_intercept.bat`.
+3. After the restart the driver line in the window reads
+   `HID via Interception: keyboard N, mouse M`.
+4. Copy the token (**Copy** button) and connect a client:
    ```powershell
-   bin\vinput_client.exe --token <UUID> --name test "sleep 3000; tap A 50; move 100 0"
+   python examples\example.py <TOKEN>
+   node examples\example.js <TOKEN>
+   v run examples\example.v <TOKEN>
+   bin\vinput_client.exe --token <TOKEN> --name test "sleep 3000; tap A 50; move 100 0"
    ```
 
-## Jak działa Interception
+## Client libraries (`lib/`)
 
-- Instalator wkłada dwa podpisane sterowniki jądra, `keyboard.sys` i `mouse.sys`, jako filtr
-  w stos **każdej** klawiatury i myszy. Filtr siedzi między sterownikiem HID (`kbdhid`/`mouhid`)
-  a sterownikiem klasy (`kbdclass`/`mouclass`).
-- `interception_send()` podaje do sterownika klasy pakiet (skankod albo ruch i przyciski myszy)
-  tak, jakby przyszedł z fizycznego urządzenia. Raw Input, DirectInput i komunikaty okien widzą
-  go jako wejście sprzętowe, bez flagi „injected”.
-- Nie powstaje nowe urządzenie. Program wysyła przez **jedną** wybraną klawiaturę i **jedną**
-  mysz, więc nic się nie dubluje. Fizyczne wejście przechodzi bez zmian, bo program niczego
-  nie przechwytuje.
-- Urządzenie wybierasz w `vinput_config.json`: `keyboard_device` / `mouse_device` = 1..10,
-  0 = pierwsze wykryte. Listę wykrytych urządzeń program wypisuje w logu przy starcie.
-- `interception.dll` i `install-interception.exe` są **wkompilowane w exe** i wypakowywane do
-  `%TEMP%\vinput_interception`. Oryginały leżą w `third_party/interception` (wydanie v1.0.1).
-- Ograniczenia:
-  - instalacja i odinstalowanie wymagają administratora i restartu;
-  - znany błąd: po wielu podłączeniach i odłączeniach urządzeń USB nowe urządzenia mogą
-    przestać działać aż do restartu;
-  - licencja LGPL tylko do użytku niekomercyjnego (`third_party/interception/licenses`);
-  - niektóre gry z anty-cheatem nie startują, gdy sterownik jest załadowany.
+Single files with the same API (`GameSimulation`). Copy one into your project:
 
-## Okno programu
+| file | language | notes |
+|------|----------|-------|
+| [`lib/game_simulation.py`](lib/game_simulation.py) | Python 3.8+ | stdlib only; `sync()` blocks, `sync_async()` returns a `Future` |
+| [`lib/game_simulation.js`](lib/game_simulation.js) | Node 14+ | no dependencies; `await g.sync()` |
+| [`lib/game_simulation.v`](lib/game_simulation.v) | V | `module lib`; change it to your module name when copying |
 
-- Status nasłuchu i liczba klientów, stan sterownika, przyciski instalacji i odinstalowania.
-- **Port** i **Tylko localhost**: zaznaczone = `127.0.0.1`, odznaczone = `0.0.0.0` (dowolny host).
-  Przełącznik działa od razu: restartuje nasłuch i rozłącza klientów.
-- **Token (UUID)**: generowany raz przy pierwszym starcie i zapisywany. Można go edytować
-  i zapisać przyciskiem **Zapisz ustawienia**, wygenerować od nowa (**Nowy UUID**) albo skopiować.
-- **Maks. wciśnięcie [s]**: watchdog puszcza klawisz trzymany dłużej. Domyślnie 60 s.
-- **RESET**: puszcza wszystkie klawisze i przyciski, zarówno śledzone przez program, jak i te,
-  które Windows widzi jako wciśnięte.
-- **Tabela klientów**: ID, nazwa, IP:port, czas połączenia, liczba komend, liczba wciśniętych
-  klawiszy. Przyciski **Wyrzuć zaznaczonego** i **Wyrzuć wszystkich**.
-- **Test – wyślij do siebie**: GUI łączy się po TCP z `127.0.0.1` jako klient `self-test`
-  i wysyła tap, wciśnięcie, puszczenie, ruch myszy albo kółko. **Opóźnienie [s]** daje czas
-  na przełączenie się do docelowego okna.
-- Log w oknie i w pliku `vinput.log` obok exe.
+**Nothing waits for the server:**
+- the constructor returns immediately and connects in the background;
+- commands are queued or written at once;
+- the handshake answer and pongs are read by a background reader.
 
-Gdy klient się rozłączy albo zostanie wyrzucony, program puszcza klawisze, które ten klient trzymał.
-
-## Protokół
-
-### 1. Handshake (klient → serwer)
-
-```
-[N: 1 bajt, 1..31][nazwa: N bajtów UTF-8][token: 16 bajtów - UUID binarnie]
-```
-
-Token to UUID z okna w postaci 16 bajtów, w kolejności zapisu tekstowego
-(`f968c9a0-9908-...` daje bajty `F9 68 C9 A0 99 08 ...`).
-Serwer odpowiada 1 bajtem: `0x01` = OK, `0x00` = odrzucony (i rozłącza).
-Na handshake jest 5 s.
-
-### 2. Strumień komend: słowa 16-bitowe, big-endian `[hi][lo]`
-
-`lo` = kod klawisza w formacie Windows Virtual-Key. Przyciski myszy:
-`0x01` lewy, `0x02` prawy, `0x04` środkowy, `0x05` X1, `0x06` X2.
-
-| `hi` (bity)   | znaczenie |
-|---------------|-----------|
-| `0000 0001`   | wciśnij `lo` |
-| `0000 0000`   | puść `lo` |
-| `10DD DDDD`   | tap: wciśnij, trzymaj `D × 10 ms` (0..630 ms), puść. Strumień tego klienta czeka na koniec tapu |
-| `0100 0000`   | komenda rozszerzona, `lo` = opcode, po niej argumenty |
-
-Komendy rozszerzone (`hi = 0x40`). Argumenty to big-endian:
-
-| opcode | argumenty | znaczenie |
-|--------|-----------|-----------|
-| `0x00` | – | puść wszystko (jak RESET) |
-| `0x01` | `i16 dx, i16 dy` | ruch myszy względny |
-| `0x02` | `i16 delta` | kółko pionowe (120 = jeden ząbek) |
-| `0x03` | `i16 delta` | kółko poziome |
-| `0x04` | `u16 ms` | pauza w strumieniu tego klienta |
-| `0x05` | – | ping, serwer odsyła `40 05` |
-
-Każdy inny bajt `hi` (np. `0x02`, `0xC0`) albo nieznany opcode jest traktowany jako błąd:
-serwer rozłącza klienta i zapisuje powód w logu.
-
-### Przykład w Pythonie
+You only wait when you call `sync()` (all earlier commands executed) or `flush()` (written to
+the socket). Errors from the background go to `on_error` / `onError` and `last_error()`.
 
 ```python
-import socket, uuid, struct, time
-TOKEN = "wklej-token-z-okna"
-s = socket.create_connection(("127.0.0.1", 28700))
-name = b"python"
-s.sendall(bytes([len(name)]) + name + uuid.UUID(TOKEN).bytes)
-assert s.recv(1) == b"\x01", "zły token"
-s.sendall(bytes([0x80 | 5, 0x41]))                       # tap A 50 ms
-s.sendall(bytes([0x01, 0xA0]) + bytes([0x00, 0xA0]))     # wciśnij i puść LSHIFT
-s.sendall(bytes([0x40, 0x01]) + struct.pack(">hh", 100, -20))  # ruch myszy
-time.sleep(0.2); s.close()
+g = GameSimulation("127.0.0.1", 28700, "bot-1", TOKEN)
+g.tap("W", 1000)          # W down for 1 s
+g.tap("S", 500)           # S down right away, released after 0.5 s
+g.combo(["LCTRL", "C"], 30)
+g.move(100, -20); g.wheel(-120); g.left_click()
+g.sync()                  # wait until the server executed everything
 ```
 
-## Klient w V do skopiowania: `GameSimulation`
+Methods:
+- keys: `press`, `release`, `tap(key, ms)`, `combo(keys, ms)`, `type_text(text, ms)`, `release_all`;
+- mouse: `click`, `left_click`, `right_click`, `middle_click`, `double_click`, `move(dx, dy)`, `wheel`, `hwheel`;
+- timing: `pause(ms)` (server-side sleep: it delays the later commands of this client), `sync`, `flush`;
+- other: `begin_batch` / `end_batch`, `send_raw`, `connect`, `close`, `is_connected`, `last_error`.
 
-Jeden plik [client_v/game_simulation.v](client_v/game_simulation.v), bez zależności od reszty
-projektu. Jest **asynchroniczny i nic nie czeka na odpowiedź**:
-- `new()` wraca od razu, a łączy się wątek w tle;
-- komendy trafiają do kolejki;
-- pongi i odpowiedź autoryzacji odbiera osobny wątek.
+The JS methods use camelCase (`leftClick`, `typeText`, ...).
 
-Czekasz tylko wtedy, gdy sam wywołasz `sync()` / `flush()`. Błędy z tła trafiają do
-`on_error` i `last_error()`.
+## How Interception works
 
-```v
-mut g := GameSimulation.new('127.0.0.1', 28700, 'bot-1', 'TOKEN-UUID')!
-defer { g.close() }
-g.tap('A', 50)!
-g.combo(['LCTRL', 'C'], 30)!
-g.move(100, -20)!
-ch := g.sync_async()   // nie blokuje; r := <-ch gdy potrzebujesz potwierdzenia wykonania
+- The installer adds two signed kernel drivers, `keyboard.sys` and `mouse.sys`, as filters in
+  the stack of **every** keyboard and mouse. The filter sits between the HID driver
+  (`kbdhid`/`mouhid`) and the class driver (`kbdclass`/`mouclass`).
+- `interception_send()` hands a packet (scancode, or mouse move and buttons) to the class driver
+  as if it came from a physical device. Raw Input, DirectInput and window messages see it as
+  hardware input, without the "injected" flag.
+- No new device is created. The program sends through **one** chosen keyboard and **one**
+  mouse, so nothing is doubled. Physical input passes through unchanged, because the program
+  does not intercept anything.
+- Choose the devices in the window (**Keyboard** / **Mouse**). **Auto** picks the first physical
+  device and skips virtual ones such as `HID\VMulti`. The choice is saved in `vinput_config.json`
+  (`keyboard_device` / `mouse_device`).
+- `interception.dll` and `install-interception.exe` are **embedded in the exe** and extracted to
+  `%TEMP%\vinput_interception`. The originals are in `third_party/interception` (release v1.0.1).
+- Limitations:
+  - install and uninstall need administrator rights and a restart;
+  - known bug: after many USB plug/unplug cycles, new devices may stop working until a restart;
+  - LGPL, non-commercial use only (`third_party/interception/licenses`);
+  - some games with anti-cheat refuse to start while the driver is loaded.
+
+## The window
+
+- Listening status, number of clients, driver state, **Install driver** / **Uninstall**.
+- **Keyboard** / **Mouse**: the device used for sending. A change applies immediately.
+- **Port** and **Localhost only**: checked = `127.0.0.1`, unchecked = `0.0.0.0` (any host).
+  The switch applies immediately: it restarts listening and disconnects clients.
+- **Token (UUID)**: generated once on first start and saved. It can be edited and saved with
+  **Save settings**, regenerated (**New UUID**) or copied (**Copy**).
+- **Max hold [s]**: the watchdog releases a key held longer than this. Default 60 s.
+- **RESET**: releases all keys and buttons. This covers the ones tracked by the program and
+  anything Windows sees as down.
+- **Client table**: ID, name, IP:port, connection time, command count and held keys.
+  **Kick selected** and **Kick all** buttons.
+- **Test – send to self**: the window connects over TCP to `127.0.0.1` as client `self-test` and
+  sends a tap, press, release, mouse move or wheel. **Delay [s]** gives you time to switch to
+  the target window.
+- The log is shown in the window and written to `vinput.log` next to the exe.
+
+When a client disconnects or is kicked, the keys it held are released.
+
+## Console client
+
 ```
-
-## Klient konsolowy
-
+vinput_client --token <UUID> [--host 127.0.0.1] [--port 28700] [--name client] ["cmd; cmd ..."]
 ```
-vinput_client --token <UUID> [--host 127.0.0.1] [--port 28700] [--name klient] ["komenda; komenda ..."]
-```
-Bez komend klient działa interaktywnie i czyta je ze stdin. Dostępne komendy: `tap A 50`,
+Without commands it reads them interactively from stdin. Commands: `tap A 50`,
 `press LSHIFT`, `release LSHIFT`, `move 100 -20`, `wheel 120`, `hwheel 120`, `sleep 500`,
-`reset`, `ping`, `raw 01 41`. Klawisze podajesz jako `A`, `7`, `F5`, `NUM3`, `SPACE`, `ENTER`,
-`LBUTTON`, `0x41` itd. (pełna lista w `vinput/keys.v`).
+`reset`, `ping`, `raw 01 41`. Keys are given as `A`, `7`, `F5`, `NUM3`, `SPACE`, `ENTER`,
+`LBUTTON`, `0x41` and so on (full list in `vinput/keys.v`).
 
-## Struktura
+## Layout
 
-| plik | zawartość |
-|------|-----------|
-| `main.v` | start programu, wątki |
-| `server.v` | nasłuch TCP, handshake, klienci, wyrzucanie, watchdog, „wyślij do siebie” |
-| `input.v` | Interception: ładowanie, wybór urządzenia, skankody, śledzenie wciśnięć |
-| `driver.v` | wbudowane pliki sterownika, instalacja i odinstalowanie z UAC |
-| `gui.v`, `win32.c.v` | okno Win32 |
+| path | contents |
+|------|----------|
+| `main.v` | program start, threads |
+| `server.v` | TCP listener, handshake, clients, kicking, tap release scheduler, watchdog, "send to self" |
+| `input.v` | Interception: loading, device choice, scancodes, held-key tracking |
+| `driver.v` | embedded driver files, install/uninstall with UAC |
+| `gui.v`, `win32.c.v` | Win32 window |
 | `config.v` | `vinput_config.json` (port, localhost_only, token, max_hold_sec, keyboard_device, mouse_device) |
-| `vinput/` | protokół i nazwy klawiszy (wspólne dla serwera i klienta) + testy |
-| `tools/client/` | klient konsolowy |
-| `third_party/interception/` | Interception v1.0.1 (DLL, instalator, nagłówek, licencje) |
+| `vinput/` | protocol and key names (shared by server and console client) + tests |
+| `lib/` | client libraries: Python, JavaScript, V |
+| `examples/` | examples for each client library |
+| `tools/client/` | console client |
+| `third_party/interception/` | Interception v1.0.1 (DLL, installer, header, licenses) |
+| `PROTOCOL.md` | wire protocol |

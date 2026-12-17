@@ -1,0 +1,11 @@
+# build output, local config (contains the token) and logs
+/bin/
+vinput_config.json
+vinput.log*
+*.exe
+!third_party/**/*.exe
+
+# language caches
+__pycache__/
+*.pyc
+node_modules/

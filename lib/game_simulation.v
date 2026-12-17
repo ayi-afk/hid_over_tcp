@@ -15,7 +15,7 @@
 // pause() and type_text() use server-side sleeps, which delay all later commands of this client.
 //
 // Usage:
-//   mut g := GameSimulation.new('127.0.0.1', 28700, 'bot-1', 'f968c9a0-9908-47ab-9aac-650097c23a75')!
+//   mut g := GameSimulation.new('127.0.0.1', 28700, 'bot-1', '00112233-4455-6677-8899-aabbccddeeff')!
 //   defer { g.close() }
 //   g.on_error = fn (msg string) { eprintln(msg) }   // optional
 //   g.tap('A', 50)!               // press A for 50 ms (returns immediately)

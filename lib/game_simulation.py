@@ -15,7 +15,7 @@ so tap("W", 1000) followed by tap("S", 500) holds W and S at the same time.
 
 Usage:
     from game_simulation import GameSimulation
-    g = GameSimulation("127.0.0.1", 28700, "bot-1", "f968c9a0-9908-47ab-9aac-650097c23a75")
+    g = GameSimulation("127.0.0.1", 28700, "bot-1", "00112233-4455-6677-8899-aabbccddeeff")
     g.on_error = print                 # optional
     g.tap("A", 50)                     # press A for 50 ms (returns at once)
     g.tap("W", 1000); g.tap("S", 500)  # W and S held together
